@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+
+import argparse
+import pysam
+
+parser = argparse.ArgumentParser(description="Extract aligned read sequences from a BAM file.")
+
+parser.add_argument("-b", "--bam", required=True,
+                    help="Input BAM file")
+parser.add_argument("-r", "--reference", required=True,
+                    help="Reference FASTA file")
+parser.add_argument("-c", "--chrom", required=True,
+                    help="Chromosome/contig name")
+parser.add_argument("-s", "--start", type=int, required=True,
+                    help="Start position (1-based)")
+parser.add_argument("-e", "--end", type=int, required=True,
+                    help="End position (1-based)")
+parser.add_argument("-o", "--output", default="aligned_reads.txt",
+                    help="Output file")
+
+args = parser.parse_args()
+
+# Open files
+bam = pysam.AlignmentFile(args.bam, "rb")
+fasta = pysam.FastaFile(args.reference)
+
+# Fetch reference sequence
+reference = fasta.fetch(args.chrom, args.start - 1, args.end).upper()
+
+with open(args.output, "w") as out:
+
+    # Write reference
+    out.write(">REFERENCE\n")
+    out.write(reference + "\n\n")
+
+    # Iterate through reads
+    for read in bam.fetch(args.chrom, args.start - 1, args.end):
+
+        if read.is_unmapped:
+            continue
+
+        query_pos = 0
+        aligned = ""
+
+        # Parse CIGAR operations
+        for op, length in read.cigartuples:
+
+            # Match / Mismatch (M, =, X)
+            if op in (0, 7, 8):
+                aligned += read.query_sequence[query_pos:query_pos + length]
+                query_pos += length
+
+            # Insertion (I)
+            elif op == 1:
+                aligned += read.query_sequence[query_pos:query_pos + length]
+                query_pos += length
+
+            # Deletion (D)
+            elif op == 2:
+                aligned += "-" * length
+
+            # Skipped region (N)
+            elif op == 3:
+                aligned += "~" * length
+
+            # Soft clipping (S)
+            elif op == 4:
+                query_pos += length
+
+            # Hard clipping (H)
+            elif op == 5:
+                pass
+
+            # Padding (P)
+            elif op == 6:
+                pass
+
+        # Write read
+        out.write(f">{read.query_name}\n")
+        out.write(aligned + "\n\n")
+
+bam.close()
+fasta.close()
+
+print(f"Finished. Output written to {args.output}")
