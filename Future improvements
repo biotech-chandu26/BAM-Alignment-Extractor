@@ -1,0 +1,10 @@
+python aligned_read_extractor.py \
+    -b sample.bam \
+    -r genome.fa \
+    -c chr1 \
+    -s 1000 \
+    -e 1200 \
+    --min-mapq 30 \
+    --primary-only \
+    --fasta \
+    -o reads.fasta
